@@ -4,9 +4,13 @@ import random
 
 pygame.init()
 
-# Native landscape resolution for 3.5" Pi TFT touchscreens (Pygame 1.9.6+ compatible)
+# Virtual game resolution (480x320) scaled automatically to fill your Pi's actual screen
 WIDTH, HEIGHT = 480, 320
-screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.FULLSCREEN)
+info = pygame.display.Info()
+REAL_W, REAL_H = info.current_w, info.current_h
+real_screen = pygame.display.set_mode((REAL_W, REAL_H), pygame.FULLSCREEN)
+screen = pygame.Surface((WIDTH, HEIGHT))
+
 pygame.display.set_caption("Pi Tetris")
 clock = pygame.time.Clock()
 font = pygame.font.SysFont(None, 24)
@@ -39,6 +43,10 @@ btn_drop   = pygame.Rect(404, 165, 64, 140)
 
 # Exit button in top-right corner
 btn_exit   = pygame.Rect(WIDTH - 34, 8, 26, 26)
+
+def to_virtual(pos):
+    """Maps real touchscreen tap coordinates onto the 480x320 game surface."""
+    return int(pos[0] * WIDTH / REAL_W), int(pos[1] * HEIGHT / REAL_H)
 
 def ensure_icon():
     """Generates a custom T-block app icon in the script folder if missing."""
@@ -79,7 +87,6 @@ def rotate(shape):
     return [list(row) for row in zip(*shape[::-1])]
 
 def try_rotate(grid, piece):
-    """Rotates piece and applies basic wall-kicks if against left/right edges."""
     rot = rotate(piece["shape"])
     for kick in (0, -1, 1, -2, 2):
         if valid_move(grid, piece, dx=kick, rotated=rot):
@@ -121,7 +128,7 @@ while running:
         # --- TOUCH / MOUSE DOWN ---
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             touch_active = True
-            pos = event.pos
+            pos = to_virtual(event.pos)
             if btn_exit.collidepoint(pos):
                 running = False
             elif game_over:
@@ -151,7 +158,7 @@ while running:
 
         # --- TOUCH DRAG ON PLAYFIELD ---
         elif event.type == pygame.MOUSEMOTION and touch_active and not game_over:
-            mx, my = event.pos
+            mx, my = to_virtual(event.pos)
             if BOARD_X <= mx < BOARD_X + (COLS * BLOCK) and BOARD_Y <= my < BOARD_Y + (ROWS * BLOCK):
                 target_col = (mx - BOARD_X) // BLOCK - len(current["shape"][0]) // 2
                 while current["x"] < target_col and valid_move(grid, current, dx=1):
@@ -209,7 +216,7 @@ while running:
             if not valid_move(grid, current):
                 game_over = True
 
-    # Render Background & Playfield
+    # Render Background & Playfield onto 480x320 canvas
     screen.fill((16, 18, 26))
     pygame.draw.rect(screen, (28, 32, 44), (BOARD_X, BOARD_Y, COLS * BLOCK, ROWS * BLOCK))
     pygame.draw.rect(screen, (70, 80, 105), (BOARD_X - 1, BOARD_Y - 1, COLS * BLOCK + 2, ROWS * BLOCK + 2), 1)
@@ -251,6 +258,8 @@ while running:
         draw_button(btn_rotate, "ROT", (55, 75, 120))
         draw_button(btn_drop, "DROP", (165, 55, 55))
 
+    # Stretch virtual 480x320 surface to fill your real screen resolution
+    pygame.transform.scale(screen, (REAL_W, REAL_H), real_screen)
     pygame.display.flip()
 
 pygame.quit()
