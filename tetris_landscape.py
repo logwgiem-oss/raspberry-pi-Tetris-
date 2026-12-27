@@ -4,11 +4,10 @@ import random
 
 pygame.init()
 
-# Virtual game resolution (480x320) scaled automatically to fill your Pi's actual screen
+# Virtual game resolution (480x320) rendered inside a standard resizable window
 WIDTH, HEIGHT = 480, 320
-info = pygame.display.Info()
-REAL_W, REAL_H = info.current_w, info.current_h
-real_screen = pygame.display.set_mode((REAL_W, REAL_H), pygame.FULLSCREEN)
+win_w, win_h = WIDTH, HEIGHT
+real_screen = pygame.display.set_mode((win_w, win_h), pygame.RESIZABLE)
 screen = pygame.Surface((WIDTH, HEIGHT))
 
 pygame.display.set_caption("Pi Tetris")
@@ -41,12 +40,9 @@ btn_right = pygame.Rect(86, 165, 68, 140)
 btn_rotate = pygame.Rect(330, 165, 68, 140)
 btn_drop   = pygame.Rect(404, 165, 64, 140)
 
-# Exit button in top-right corner
-btn_exit   = pygame.Rect(WIDTH - 34, 8, 26, 26)
-
 def to_virtual(pos):
-    """Maps real touchscreen tap coordinates onto the 480x320 game surface."""
-    return int(pos[0] * WIDTH / REAL_W), int(pos[1] * HEIGHT / REAL_H)
+    """Maps current window tap coordinates onto the 480x320 game canvas."""
+    return int(pos[0] * WIDTH / max(1, win_w)), int(pos[1] * HEIGHT / max(1, win_h))
 
 def ensure_icon():
     """Generates a custom T-block app icon in the script folder if missing."""
@@ -105,8 +101,8 @@ def reset_game():
 
 def draw_button(rect, label, bg_color, pressed=False, text_color=(255, 255, 255)):
     color = tuple(min(255, c + 30) for c in bg_color) if pressed else bg_color
-    pygame.draw.rect(screen, color, rect, border_radius=8)
-    pygame.draw.rect(screen, (110, 125, 155), rect, 2, border_radius=8)
+    pygame.draw.rect(screen, color, rect)
+    pygame.draw.rect(screen, (110, 125, 155), rect, 2)
     txt = btn_font.render(label, True, text_color)
     screen.blit(txt, txt.get_rect(center=rect.center))
 
@@ -125,13 +121,16 @@ while running:
         if event.type == pygame.QUIT:
             running = False
 
+        # --- WINDOW RESIZE / MAXIMIZE SUPPORT ---
+        elif event.type == pygame.VIDEORESIZE:
+            win_w, win_h = event.w, event.h
+            real_screen = pygame.display.set_mode((win_w, win_h), pygame.RESIZABLE)
+
         # --- TOUCH / MOUSE DOWN ---
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             touch_active = True
             pos = to_virtual(event.pos)
-            if btn_exit.collidepoint(pos):
-                running = False
-            elif game_over:
+            if game_over:
                 grid, current, next_piece, score, lines_cleared, fall_speed, game_over = reset_game()
             else:
                 if btn_left.collidepoint(pos):
@@ -240,8 +239,7 @@ while running:
     screen.blit(small_font.render("LINES", True, (150, 165, 190)), (16, 75))
     screen.blit(font.render(f"{lines_cleared}", True, (255, 255, 255)), (16, 95))
 
-    # Right Panel: Exit Button & Next Piece
-    draw_button(btn_exit, "X", (120, 40, 45))
+    # Right Panel: Next Piece
     screen.blit(small_font.render("NEXT", True, (150, 165, 190)), (332, 16))
     for r, row in enumerate(next_piece["shape"]):
         for c, cell in enumerate(row):
@@ -258,8 +256,9 @@ while running:
         draw_button(btn_rotate, "ROT", (55, 75, 120))
         draw_button(btn_drop, "DROP", (165, 55, 55))
 
-    # Stretch virtual 480x320 surface to fill your real screen resolution
-    pygame.transform.scale(screen, (REAL_W, REAL_H), real_screen)
+    # Scale canvas to match current window size (including when Maximized)
+    scaled_surf = pygame.transform.scale(screen, (win_w, win_h))
+    real_screen.blit(scaled_surf, (0, 0))
     pygame.display.flip()
 
 pygame.quit()
