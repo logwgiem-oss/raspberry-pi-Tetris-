@@ -4,9 +4,9 @@ import random
 
 pygame.init()
 
-# Native landscape resolution for 3.5" Pi TFT touchscreens
+# Native landscape resolution for 3.5" Pi TFT touchscreens (Pygame 1.9.6+ compatible)
 WIDTH, HEIGHT = 480, 320
-screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.SCALED | pygame.FULLSCREEN)
+screen = pygame.display.set_mode((WIDTH, HEIGHT), pygame.FULLSCREEN)
 pygame.display.set_caption("Pi Tetris")
 clock = pygame.time.Clock()
 font = pygame.font.SysFont(None, 24)
