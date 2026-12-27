@@ -4,9 +4,18 @@ import random
 
 pygame.init()
 
-# Virtual game resolution (480x320) rendered inside a standard resizable window
+# Virtual game canvas (keeps all game math & layout consistent across every screen)
 WIDTH, HEIGHT = 480, 320
-win_w, win_h = WIDTH, HEIGHT
+
+# Detect the Raspberry Pi's active display resolution safely
+info = pygame.display.Info()
+REAL_W = info.current_w if info.current_w > 0 else 640
+REAL_H = info.current_h if info.current_h > 0 else 480
+
+# Open at 85% of the screen's supported resolution so title bar & taskbar always fit
+win_w = max(min(REAL_W, 240), int(REAL_W * 0.85))
+win_h = max(min(REAL_H, 160), int(REAL_H * 0.85))
+
 real_screen = pygame.display.set_mode((win_w, win_h), pygame.RESIZABLE)
 screen = pygame.Surface((WIDTH, HEIGHT))
 
@@ -41,20 +50,24 @@ btn_rotate = pygame.Rect(330, 165, 68, 140)
 btn_drop   = pygame.Rect(404, 165, 64, 140)
 
 def to_virtual(pos):
-    """Maps current window tap coordinates onto the 480x320 game canvas."""
-    return int(pos[0] * WIDTH / max(1, win_w)), int(pos[1] * HEIGHT / max(1, win_h))
+    """Maps current window tap/click coordinates onto the 480x320 game canvas."""
+    cur_w, cur_h = real_screen.get_size()
+    return int(pos[0] * WIDTH / max(1, cur_w)), int(pos[1] * HEIGHT / max(1, cur_h))
 
 def ensure_icon():
     """Generates a custom T-block app icon in the script folder if missing."""
-    icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.png")
-    if not os.path.exists(icon_path):
-        surf = pygame.Surface((64, 64))
-        surf.fill((22, 26, 36))
-        blocks = [(24, 14), (8, 30), (24, 30), (40, 30)]
-        for bx, by in blocks:
-            pygame.draw.rect(surf, (170, 30, 250), (bx, by, 15, 15))
-            pygame.draw.rect(surf, (220, 140, 255), (bx, by, 15, 15), 1)
-        pygame.image.save(surf, icon_path)
+    try:
+        icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icon.png")
+        if not os.path.exists(icon_path):
+            surf = pygame.Surface((64, 64))
+            surf.fill((22, 26, 36))
+            blocks = [(24, 14), (8, 30), (24, 30), (40, 30)]
+            for bx, by in blocks:
+                pygame.draw.rect(surf, (170, 30, 250), (bx, by, 15, 15))
+                pygame.draw.rect(surf, (220, 140, 255), (bx, by, 15, 15), 1)
+            pygame.image.save(surf, icon_path)
+    except Exception:
+        pass
 
 ensure_icon()
 
@@ -121,10 +134,12 @@ while running:
         if event.type == pygame.QUIT:
             running = False
 
-        # --- WINDOW RESIZE / MAXIMIZE SUPPORT ---
+        # --- WINDOW RESIZE / MAXIMIZE SUPPORT (Pygame 1.9.x & 2.x safe) ---
         elif event.type == pygame.VIDEORESIZE:
-            win_w, win_h = event.w, event.h
-            real_screen = pygame.display.set_mode((win_w, win_h), pygame.RESIZABLE)
+            new_w = max(160, event.w)
+            new_h = max(120, event.h)
+            if pygame.version.vernum[0] < 2:
+                real_screen = pygame.display.set_mode((new_w, new_h), pygame.RESIZABLE)
 
         # --- TOUCH / MOUSE DOWN ---
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -155,9 +170,16 @@ while running:
             held_dir = 0
             hold_timer = 0
 
-        # --- TOUCH DRAG ON PLAYFIELD ---
+        # --- TOUCH DRAG ON PLAYFIELD OR BUTTON SLIDE-OFF ---
         elif event.type == pygame.MOUSEMOTION and touch_active and not game_over:
-            mx, my = to_virtual(event.pos)
+            pos = to_virtual(event.pos)
+            mx, my = pos
+            # Cancel button hold if finger slides off the button
+            if held_dir == -1 and not btn_left.collidepoint(pos):
+                held_dir = 0
+            elif held_dir == 1 and not btn_right.collidepoint(pos):
+                held_dir = 0
+            # Direct finger-drag steering on the board
             if BOARD_X <= mx < BOARD_X + (COLS * BLOCK) and BOARD_Y <= my < BOARD_Y + (ROWS * BLOCK):
                 target_col = (mx - BOARD_X) // BLOCK - len(current["shape"][0]) // 2
                 while current["x"] < target_col and valid_move(grid, current, dx=1):
@@ -256,9 +278,11 @@ while running:
         draw_button(btn_rotate, "ROT", (55, 75, 120))
         draw_button(btn_drop, "DROP", (165, 55, 55))
 
-    # Scale canvas to match current window size (including when Maximized)
-    scaled_surf = pygame.transform.scale(screen, (win_w, win_h))
-    real_screen.blit(scaled_surf, (0, 0))
-    pygame.display.flip()
+    # Scale virtual canvas to match current window dimensions cleanly
+    cur_w, cur_h = real_screen.get_size()
+    if cur_w > 0 and cur_h > 0:
+        scaled_surf = pygame.transform.scale(screen, (cur_w, cur_h))
+        real_screen.blit(scaled_surf, (0, 0))
+        pygame.display.flip()
 
 pygame.quit()
